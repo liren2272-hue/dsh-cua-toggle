@@ -1,0 +1,33 @@
+{
+  "name": "@local/dsh-cua-toggle",
+  "version": "1.1.0",
+  "icon": "./icon.svg",
+  "private": true,
+  "type": "module",
+  "description": "Per-conversation Computer Use approval switch in the session header.",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "scripts/",
+    "references/"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

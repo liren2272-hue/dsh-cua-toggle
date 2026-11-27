@@ -1,0 +1,6 @@
+# Computer Use 会话开关：页眉开关 bar + 宿主侧批准自动应答。
+- insert:
+    - id: dsh-cua-toggle
+      name: '@local/dsh-cua-toggle'
+      config:
+        enabled: true
