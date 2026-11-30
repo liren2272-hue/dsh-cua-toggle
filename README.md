@@ -27,6 +27,16 @@
 
 用途：在 Windows 上用 cua 接管 Chrome/ComfyUI 等 GUI 时，按 playbook 直接取脚本，避免重复踩「前台锁 / javascript: 被剥离 / 探测 JS 破坏页面 / 旧任务误判成功」等坑。这些是参考资料与工具脚本，不改变本开关插件的既有逻辑（零回归）。
 
+### 桌面状态还原（CUA 收工规则）
+
+Computer Use 跑在用户真实桌面上，会抢前台、挪窗口。本插件在开关 ON 时给每次 `cua_run_code` 包一层：**执行前快照 → 执行后还原**。
+
+- `scripts/desktop-state.ps1 -Mode snapshot -Out <json>`：枚举可见顶层窗口（跳过 toolwindow），记录句柄、标题、类名、pid、进程名、矩形、最小化/最大化，以及当前前台窗口。
+- `scripts/desktop-state.ps1 -Mode restore -In <json>`：还原每个仍在的窗口的矩形与最大/最小化状态，最后用 `AllowSetForegroundWindow(-1)` + ALT 脉冲 + `BringWindowToTop` + `SetForegroundWindow` 最多重试 10 次把前台还给原窗口；输出一行 JSON `{ok,mode,moved,restored,missing,foreground,currentForeground}`。
+- 快照文件按会话落在 `%TEMP%\dsh-cua-toggle\desktop-<sessionId>.json`；PowerShell 有 20s 超时，卡死也不会拖住 CUA 程序。
+- 失败只写 trace（`desktop:snapshot-failed` / `desktop:restore-failed`），不阻断 CUA 本身。
+- 规则同样写进 `references/cua-sop.md` 的 SOP-6：CUA 必须先取完证、再还原桌面，且不许关用户的窗口。
+
 ### v1.1.0（2026-11-28）
 
 - 新增自包含的 CUA 固定流程 playbook（`references/cua-sop.md`）与两个参数化脚本（`scripts/force-window.ps1`、`scripts/nav-recover.ps1`）；仅资源与文档变更，开关逻辑与 existing JS 未改。

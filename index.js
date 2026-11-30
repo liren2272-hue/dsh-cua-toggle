@@ -24,8 +24,10 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'dsh-cua-toggle'
 
@@ -190,6 +192,63 @@ function isApprovedResult(request, result) {
       || !Array.isArray(answer.selected) || answer.selected.length !== 1) return false
     const accepted = [question.intent.approve, question.intent.always].filter(Boolean)
     return accepted.includes(answer.selected[0])
+  })
+}
+
+/** The CUA program tool whose runs must hand the desktop back untouched. */
+const CUA_PROGRAM_TOOL = 'cua_run_code'
+
+/** Absolute path of the desktop snapshot script shipped with this plugin. */
+function desktopStateScript() {
+  return fileURLToPath(new URL('./scripts/desktop-state.ps1', import.meta.url))
+}
+
+/** Per-run snapshot file; one CUA program at a time per conversation. */
+function snapshotPath(sessionId) {
+  const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9._-]/g, '_')
+  return join(tmpdir(), 'dsh-cua-toggle', `desktop-${safe}.json`)
+}
+
+/** Conversation id carried by a tool execution, when the host exposes one. */
+function sessionIdOfExecution(agent) {
+  const candidates = [agent && agent.id, agent && agent.session && agent.session.id]
+  for (const id of candidates) {
+    if (typeof id === 'string' && id !== '') return id
+  }
+  return ''
+}
+
+/**
+ * Run scripts/desktop-state.ps1 once. Resolves true only on exit code 0.
+ * Bounded: a wedged PowerShell must never hold a CUA program hostage.
+ */
+function runDesktopState(mode, args, timeoutMs = 20000) {
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = spawn('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', desktopStateScript(), '-Mode', mode, ...args,
+      ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (error) {
+      trace('desktop:spawn-failed', { mode, error: String(error) })
+      resolve(false)
+      return
+    }
+    let settled = false
+    const finish = (ok) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const timer = setTimeout(() => {
+      try { child.kill() } catch {}
+      finish(false)
+    }, timeoutMs)
+    timer.unref && timer.unref()
+    child.on('error', (error) => { trace('desktop:error', { mode, error: String(error) }); finish(false) })
+    child.on('close', (code) => finish(code === 0))
   })
 }
 
@@ -361,6 +420,38 @@ export function apply(ctx) {
       webCtx.webServer.register({ kind: 'exact', path: ROUTE, handler })
     } catch (error) {
       logger && logger.warn && logger.warn(`[dsh-cua-toggle] route register failed: ${String(error)}`)
+    }
+  })
+
+  // --- 3. Desktop state snapshot / restore around CUA programs -------------
+  // CUA takes over the user's desktop: it steals the foreground window, moves
+  // windows, and leaves applications where it found them (or does not). The
+  // rule this plugin enforces is that a CUA program must hand the desktop back
+  // exactly as it received it, after it has finished gathering its evidence.
+  ctx.on('tools/execute', async (execution, next) => {
+    if (!execution || execution.name !== CUA_PROGRAM_TOOL) return next()
+    const agent = execution.agent
+    const sessionId = sessionIdOfExecution(agent)
+    if (!isEnabled(sessionId)) return next()
+    const snapPath = snapshotPath(sessionId)
+    let captured = false
+    try {
+      captured = await runDesktopState('snapshot', ['-Out', snapPath])
+      trace('desktop:snapshot', { sessionId, captured })
+    } catch (error) {
+      trace('desktop:snapshot-failed', { sessionId, error: String(error) })
+    }
+    try {
+      return await next()
+    } finally {
+      if (captured) {
+        try {
+          const restored = await runDesktopState('restore', ['-In', snapPath])
+          trace('desktop:restored', { sessionId, restored })
+        } catch (error) {
+          trace('desktop:restore-failed', { sessionId, error: String(error) })
+        }
+      }
     }
   })
 

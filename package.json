@@ -1,10 +1,10 @@
 {
   "name": "@local/dsh-cua-toggle",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "icon": "./icon.svg",
   "private": true,
   "type": "module",
-  "description": "Per-conversation Computer Use approval switch in the session header.",
+  "description": "Per-conversation Computer Use approval switch in the session header, plus desktop snapshot/restore around every CUA program.",
   "main": "index.js",
   "exports": {
     ".": "./index.js",

@@ -51,6 +51,16 @@ javascript:void(function(){try{var g=app.graph;var s='N'+g.nodes.length+';';for(
 3. 查 `history?max_items=6`，**新增**任务 ID + `status=success` + 产物 filename。
 4. 核对产物 mtime 在点运行之后，界面节点显示播放器时长。三者缺一不可。
 
+### SOP-6 收工即还原桌面（硬规则）
+
+CUA 用的是用户的真实桌面：它会抢前台、挪窗口、把别的应用压到后面。**规则：CUA 在取完全部证据、程序结束之前，必须把桌面恢复成它接手时的样子。**
+
+1. **先取证再还原**：截图/读树/回读状态全部做完，最后一步才还原；中途还原会让后续取证对不上坐标。
+2. **还原什么**：窗口位置与大小（含最大化/最小化状态）、前台窗口句柄、被 CUA 挪动过的窗口。不要关用户的应用、不要关标签页。
+3. **插件已自动兜底**：本对话开关 ON 时，`cua_run_code` 每次执行前自动快照桌面、执行后自动还原（`scripts/desktop-state.ps1`）。所以**不要**在程序里手动再挪一次；但手动改过的窗口（例如把 Chrome 拖到副屏）也包含在快照里，会被一并还原。
+4. **前台抢不回来**：Windows 前台锁会让 `SetForegroundWindow` 失败；`desktop-state.ps1` 已用 `AllowSetForegroundWindow(-1)` + ALT 脉冲重试最多 10 次。仍失败就如实报告「前台未能还原」，不要谎称成功。
+5. **不要用关窗口来「收拾现场」**：关掉用户本来开着的窗口属于破坏，不是还原。
+
 ## 插件内资源清单
 - `scripts/force-window.ps1` — 参数化前台激活。
 - `scripts/nav-recover.ps1` — 参数化 beforeunload 恢复与导航。
